@@ -1,0 +1,63 @@
+name: Build Bách care IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project archive
+        run: |
+          if [ -f bach-care-github.zip ]; then
+            unzip -o bach-care-github.zip -x ".github/*"
+          fi
+
+      - name: Sync web assets into iOS bundle
+        run: |
+          mkdir -p ios/BachCare/web
+          cp index.html icon.svg manifest.json sw.js ios/BachCare/web/
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app (.app)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project BachCare.xcodeproj \
+            -scheme BachCare \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Package BachCare.ipa
+        run: |
+          mkdir -p Payload
+          cp -r ios/build/Build/Products/Release-iphoneos/BachCare.app Payload/BachCare.app
+          zip -r BachCare.ipa Payload
+          ls -lh BachCare.ipa
+
+      - name: Upload BachCare.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BachCare-iOS-IPA
+          path: BachCare.ipa
+          retention-days: 30
